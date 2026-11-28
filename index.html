@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Onda">
+<meta name="theme-color" content="#141A46">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="icon" href="img/icon-192.png">
+<title>Onda</title>
+<style>
+:root{
+  --sky:#141A46; --sky-deep:#0F1438; --ocean:#1C2462; --land:#2F3B86;
+  --amber:#FFB547; --glow:#FFF1D0; --ink:#F2F0FF; --mute:#A7AEDE;
+  --panel:#1A2058; --panel-2:#252D6E; --line:rgba(167,174,222,.14);
+  --display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --tabs-h: calc(58px + env(safe-area-inset-bottom));
+  --player-h: 68px;
+  --peek: clamp(190px, 33vh, 300px);
+  --top: env(safe-area-inset-top);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--sky);color:var(--ink);font-family:var(--text);-webkit-font-smoothing:antialiased}
+body{-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:8px}
+svg{display:block}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+#app{position:fixed;inset:0;background:radial-gradient(120% 70% at 50% 28%, #1E2766 0%, var(--sky) 55%, var(--sky-deep) 100%)}
+
+/* Globe */
+#globeWrap{position:absolute;left:0;right:0;top:0;height:calc(100% - var(--tabs-h) - var(--player-h) - var(--peek) + 18px);touch-action:none}
+#globe{position:absolute;inset:0}
+#reticle{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;pointer-events:none;color:var(--mute);transition:color .25s}
+#reticle.hit{color:var(--amber)}
+#reticle .ring{fill:none;stroke:currentColor;stroke-width:1.6}
+#reticle .ticks line{stroke:currentColor;stroke-width:1.2;opacity:.55}
+#reticle .ticks line.major{opacity:.9}
+
+/* Readout */
+#top{position:absolute;left:0;right:0;top:calc(var(--top) + 12px);pointer-events:none}
+#top{transition:opacity .25s}
+#readout{margin:0 20px;display:grid;grid-template-columns:1fr auto;column-gap:16px;text-shadow:0 1px 14px rgba(12,14,46,.75)}
+#top.hide{opacity:0}
+.rd-place{font-family:var(--display);font-weight:700;font-size:34px;line-height:1.05;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rd-meta{grid-column:1;margin-top:6px;font-size:15px;color:var(--mute)}
+.rd-time{grid-column:2;grid-row:1;justify-self:end;align-self:start;font-family:var(--display);font-weight:600;font-size:26px;font-variant-numeric:tabular-nums;line-height:1.2}
+.rd-off{grid-column:2;grid-row:2;justify-self:end;margin-top:6px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+#tools{margin:12px 16px 0;pointer-events:auto;display:flex;align-items:center;gap:10px;transition:opacity .25s}
+#top.hide #tools{pointer-events:none}
+#filterPill{display:none;align-items:center;gap:6px;height:34px;padding:0 6px 0 14px;border-radius:17px;background:rgba(26,32,88,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:14px;color:var(--amber);max-width:70%}
+#filterPill.on{display:flex}
+#filterPill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#filterPill .x{width:26px;height:26px;display:grid;place-items:center;color:var(--mute)}
+#filterPill .x .ic{width:16px;height:16px}
+#locateBtn{margin-left:auto;width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:rgba(26,32,88,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#locateBtn .ic{width:20px;height:20px}
+#status{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--tabs-h) + var(--player-h) + var(--peek) + 4px);padding:6px 12px;border-radius:14px;background:rgba(15,20,56,.8);font-size:13px;color:var(--mute);white-space:nowrap;display:none}
+#status.on{display:block}
+#status button{color:var(--amber);margin-left:8px;text-decoration:underline}
+
+/* Sheet */
+#sheet{position:absolute;left:0;right:0;top:calc(var(--top) + 10px);bottom:calc(var(--tabs-h) + var(--player-h));background:var(--panel);border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(8,10,40,.45);transform:translateY(calc(100% - var(--peek)));transition:transform .34s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;z-index:2}
+#sheet.open{transform:translateY(0)}
+#grab{flex:none;padding:8px 20px 6px;touch-action:none;cursor:grab}
+#grab .bar{width:38px;height:5px;border-radius:3px;background:rgba(167,174,222,.35);margin:0 auto 10px}
+#sheetHead{min-height:28px;display:flex;align-items:center;gap:10px}
+#sheetHead h2{margin:0;font-family:var(--display);font-size:20px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sheetHead .act{font-size:14px;color:var(--amber)}
+#sheetBody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 24px}
+.hint{padding:18px 20px;color:var(--mute);font-size:15px;line-height:1.45;max-width:36ch}
+
+.row{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 20px;min-height:60px;position:relative;cursor:pointer}
+.row + .row::before{content:"";position:absolute;left:72px;right:0;top:0;height:1px;background:var(--line)}
+.row:active{background:rgba(255,255,255,.04)}
+.ico{position:relative;flex:none;width:40px;height:40px;border-radius:10px;background:var(--panel-2);overflow:hidden;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:17px;color:var(--amber)}
+.ico img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nm{font-size:16px;line-height:1.25;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.on .nm{color:var(--amber)}
+.eq{display:none;align-items:flex-end;gap:2px;height:14px;flex:none}
+.row.on.live .eq{display:flex}
+.eq i{width:3px;background:var(--amber);border-radius:1px;animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(1){height:6px;animation-delay:-.4s}.eq i:nth-child(2){height:12px;animation-delay:-.2s}.eq i:nth-child(3){height:8px}
+@keyframes eq{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1)}}
+.eq i{transform-origin:bottom}
+.heart{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--mute)}
+.heart.is{color:var(--amber)}
+.heart.is .ic{fill:currentColor}
+.place-ico{background:transparent;border:1.6px solid var(--amber)}
+.grp{margin:18px 20px 4px;font-size:13px;font-weight:600;color:var(--mute)}
+
+/* Search */
+.searchbox{position:sticky;top:0;background:var(--panel);padding:4px 16px 10px;z-index:1}
+.searchbox input{width:100%;height:42px;border-radius:12px;border:0;background:var(--panel-2);color:var(--ink);font:inherit;font-size:16px;padding:0 14px;outline:none;-webkit-user-select:text;user-select:text}
+.searchbox input::placeholder{color:var(--mute)}
+.searchbox input:focus{box-shadow:0 0 0 2px var(--amber)}
+.searchbox input::-webkit-search-cancel-button{filter:grayscale(1) brightness(1.6)}
+
+/* Settings */
+.set{padding:8px 20px 14px}
+.set h3{margin:10px 0 10px;font-size:13px;font-weight:600;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:34px;padding:0 14px;border-radius:17px;background:var(--panel-2);font-size:14px}
+.chip.on{background:var(--amber);color:#2A1A00;font-weight:600}
+.switch-row{display:flex;align-items:center;gap:14px;font-size:15px;line-height:1.35}
+.switch-row small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.switch-row input{appearance:none;-webkit-appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:var(--panel-2);position:relative;transition:background .2s;margin:0}
+.switch-row input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:var(--ink);transition:transform .2s}
+.switch-row input:checked{background:var(--amber)}
+.switch-row input:checked::after{transform:translateX(20px)}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btn{height:40px;padding:0 16px;border-radius:12px;background:var(--panel-2);font-size:15px}
+.btn.primary{background:var(--amber);color:#2A1A00;font-weight:600}
+.set p{margin:0 0 10px;font-size:14px;line-height:1.45;color:var(--mute);max-width:44ch}
+
+/* Player */
+#player{position:absolute;left:0;right:0;bottom:var(--tabs-h);height:var(--player-h);display:flex;align-items:center;gap:4px;padding:0 8px 0 14px;background:#20286A;border-top:1px solid var(--line);z-index:3}
+#plArt{flex:none;width:44px;height:44px;border-radius:11px}
+#plInfo{cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;margin-left:8px;text-align:left}
+#plName{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#plSub{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
+#plSub .ic{width:13px;height:13px;flex:none}
+#plSub a{color:var(--amber)}
+.pbtn{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:22px;position:relative}
+.pbtn[disabled]{opacity:.35}
+#plToggle{background:var(--amber);color:#2A1A00;width:46px;height:46px;border-radius:23px}
+#plToggle .ic{width:22px;height:22px}
+#plFav.is{color:var(--amber)}
+#plFav.is .ic{fill:currentColor}
+#plTimer.is{color:var(--amber)}
+#plTimer b{position:absolute;right:2px;top:4px;min-width:18px;height:16px;padding:0 4px;border-radius:8px;background:var(--amber);color:#2A1A00;font-size:10px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.spin{width:20px;height:20px;border-radius:50%;border:2.5px solid rgba(42,26,0,.25);border-top-color:#2A1A00;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Tabs */
+#tabs{position:absolute;left:0;right:0;bottom:0;height:var(--tabs-h);padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(5,1fr);background:#12173F;z-index:3}
+#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--mute)}
+#tabs button[aria-selected="true"]{color:var(--amber)}
+
+/* Action sheet + toast */
+#overlay{position:absolute;inset:0;background:rgba(8,10,34,.55);display:none;align-items:flex-end;z-index:10}
+#overlay.on{display:flex}
+#action{width:100%;background:var(--panel);border-radius:20px 20px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}
+#action h3{margin:0 4px 6px;font-family:var(--display);font-size:20px}
+#action p{margin:0 4px 14px;color:var(--mute);font-size:14px}
+#action .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#action .opt{height:48px;border-radius:12px;background:var(--panel-2);font-size:15px}
+#action .opt.on{background:var(--amber);color:#2A1A00;font-weight:600}
+#action .cancel{width:100%;height:46px;margin-top:12px;border-radius:12px;color:var(--mute)}
+#toast{position:absolute;left:50%;bottom:calc(var(--tabs-h) + var(--player-h) + 12px);transform:translate(-50%,8px);opacity:0;padding:10px 16px;border-radius:14px;background:var(--glow);color:#1A1F52;font-size:14px;font-weight:500;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20;max-width:86vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (prefers-reduced-motion: reduce){
+  #sheet,#top,#toast{transition:none}
+  .eq i{animation:none}
+}
+@media (min-width:700px){
+  #sheet{left:auto;right:16px;width:400px;top:calc(var(--top) + 16px);border-radius:20px 20px 0 0}
+  #globeWrap{height:calc(100% - var(--tabs-h) - var(--player-h));right:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="globeWrap" aria-label="Globo de emisoras">
+    <div id="globe"></div>
+    <svg id="reticle" viewBox="-50 -50 100 100" aria-hidden="true">
+      <g class="ticks" id="dial"></g>
+      <circle class="ring" r="25"/>
+    </svg>
+  </div>
+
+  <div id="top">
+  <div id="readout" aria-live="polite">
+    <div class="rd-place" id="rdPlace">Onda</div>
+    <div class="rd-time" id="rdTime"></div>
+    <div class="rd-meta" id="rdMeta">Cargando el mapa</div>
+    <div class="rd-off" id="rdOff"></div>
+  </div>
+  <div id="tools">
+    <div id="filterPill"><span id="filterTxt"></span><button class="x" id="filterClear" aria-label="Quitar filtro"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <button id="locateBtn" aria-label="Ir a mi ubicación"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
+  </div>
+  </div>
+  <div id="status"></div>
+
+  <section id="sheet" aria-label="Lista">
+    <div id="grab"><div class="bar"></div><div id="sheetHead"></div></div>
+    <div id="sheetBody"></div>
+  </section>
+
+  <div id="player">
+    <span id="plArt" class="ico"></span>
+    <div id="plInfo" role="button" tabindex="0" aria-label="Ver en el globo"><span id="plName">Nada sonando</span><span id="plSub">Gira el globo y toca una emisora</span></div>
+    <button class="pbtn" id="plTimer" aria-label="Temporizador de apagado"><svg class="ic" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+    <button class="pbtn" id="plFav" aria-label="Guardar en favoritas"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button>
+    <button class="pbtn" id="plToggle" aria-label="Reproducir"></button>
+    <button class="pbtn" id="plNext" aria-label="Siguiente emisora"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18 6v12"/></svg></button>
+  </div>
+
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="globe" aria-selected="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>Globo</button>
+    <button role="tab" data-tab="favs" aria-selected="false"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Favoritas</button>
+    <button role="tab" data-tab="recents" aria-selected="false"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Recientes</button>
+    <button role="tab" data-tab="search" aria-selected="false"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>Buscar</button>
+    <button role="tab" data-tab="settings" aria-selected="false"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
+  </nav>
+
+  <div id="overlay"><div id="action" role="dialog" aria-modal="true"></div></div>
+  <div id="toast" role="status"></div>
+</div>
+<audio id="audio" preload="none" playsinline></audio>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<script src="vendor/globe-three.min.js"></script>
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const nf = new Intl.NumberFormat('es-ES');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('onda.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('onda.' + k, JSON.stringify(v)); } catch {} }
+};
+const cap = s => s ? s.charAt(0).toLocaleUpperCase('es') + s.slice(1) : s;
+const regionName = (() => { let dn; try { dn = new Intl.DisplayNames(['es'], {type: 'region'}); } catch {} return cc => { try { return dn && cc ? dn.of(cc.toUpperCase()) : (cc || ''); } catch { return cc || ''; } }; })();
+const langLabel = (() => { let dn; try { dn = new Intl.DisplayNames(['es'], {type: 'language'}); } catch {} return code => { if (!code) return ''; try { return cap(dn ? dn.of(code) : code); } catch { return cap(code); } }; })();
+const TAG_ES = {news:'Noticias', talk:'Tertulia', music:'Música', sports:'Deportes', sport:'Deportes', classical:'Clásica', oldies:'Clásicos', christian:'Cristiana', religion:'Religión', religious:'Religiosa', culture:'Cultura', 'local news':'Noticias locales', 'community radio':'Comunitaria', 'public radio':'Pública', electronic:'Electrónica', hits:'Éxitos', 'top 40':'Top 40', variety:'Variedad', information:'Información', entertainment:'Entretenimiento', regional:'Regional', local:'Local', folk:'Folk', latin:'Latina', 'latin music':'Música latina', chillout:'Chill out', ambient:'Ambiente', 'classic rock':'Rock clásico', 'classic hits':'Grandes éxitos', 'adult contemporary':'Adulto contemporáneo', university:'Universitaria', college:'Universitaria', kids:'Infantil', children:'Infantil', comedy:'Humor', politics:'Política', economy:'Economía', business:'Negocios', soul:'Soul', world:'Músicas del mundo', instrumental:'Instrumental'};
+const tagLabel = t => TAG_ES[t] || cap(t);
+const https = u => (u || '').replace(/^http:\/\//i, 'https://');
+const ICON = {
+  heart: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  play: '<svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg>',
+  stop: '<svg class="ic" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none"/></svg>',
+  pin: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>'
+};
+function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms); }
+function fetchT(url, ms) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(url, {signal: c.signal}).finally(() => clearTimeout(t)); }
+
+/* ---------- storage (IndexedDB for the big station cache) ---------- */
+const idb = {
+  _db: null,
+  open() { return this._db ||= new Promise((res, rej) => { const r = indexedDB.open('onda', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async set(k, v) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+};
+
+/* ---------- state ---------- */
+const S = {
+  api: null, cities: [], cityGrid: new Map(),
+  stations: [], byId: new Map(), places: [], placeById: new Map(), visible: [],
+  facets: {tags: [], langs: []},
+  place: null, hit: false, tab: 'globe', sheetOpen: false,
+  current: LS.get('last', null), ctx: [], playing: false, loading: false, error: false, unlocked: false,
+  favs: LS.get('favs', []), recents: LS.get('recents', []),
+  settings: Object.assign({autoplay: false, tag: null, lang: null}, LS.get('settings', {})),
+  timerEnd: 0, updatedAt: 0, listCtx: [], loadingData: false
+};
+const saveSettings = () => LS.set('settings', S.settings);
+
+/* ---------- Radio Browser API ---------- */
+const MIRRORS = ['https://de1.api.radio-browser.info', 'https://nl1.api.radio-browser.info', 'https://at1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://fi1.api.radio-browser.info'];
+async function pickApi() {
+  const list = MIRRORS.slice().sort(() => Math.random() - .5).concat('https://all.api.radio-browser.info');
+  for (const m of list) { try { const r = await fetchT(m + '/json/stats', 6000); if (r.ok) { S.api = m; return m; } } catch {} }
+  throw new Error('Sin conexión con el directorio');
+}
+async function api(path, ms = 20000) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!S.api) await pickApi();
+    try { const r = await fetchT(S.api + path, ms); if (r.ok) return await r.json(); } catch {}
+    S.api = null;
+  }
+  throw new Error('Sin respuesta del directorio');
+}
+const str = v => v == null ? '' : String(v);
+function fromApi(r) {
+  const lat = parseFloat(r.geo_lat), lng = parseFloat(r.geo_long);
+  const lc = str(r.languagecodes).split(',')[0].trim().toLowerCase();
+  return {
+    id: str(r.stationuuid), name: str(r.name).trim(), url: str(r.url_resolved || r.url), icon: str(r.favicon),
+    cc: str(r.countrycode).toUpperCase(), state: str(r.state).trim(),
+    lat: isFinite(lat) ? lat : null, lng: isFinite(lng) ? lng : null,
+    tags: str(r.tags).split(',').map(t => t.trim().toLowerCase()).filter(t => t && t.length < 28).slice(0, 6),
+    lang: lc || norm(str(r.language)).split(',')[0] || '', hls: !!r.hls, br: r.bitrate | 0, codec: str(r.codec), clicks: r.clickcount | 0, home: str(r.homepage)
+  };
+}
+const pack = s => [s.id, s.name, s.url, s.icon, s.cc, s.state, s.lat, s.lng, s.tags.join(','), s.lang, s.hls ? 1 : 0, s.br, s.codec, s.clicks, s.home, s._city ? s._city.i : -1];
+const unpack = (a, withCity) => { const s = {id: a[0], name: a[1], url: a[2], icon: a[3], cc: a[4], state: a[5], lat: a[6], lng: a[7], tags: a[8] ? a[8].split(',') : [], lang: a[9], hls: !!a[10], br: a[11], codec: a[12], clicks: a[13], home: a[14]}; if (withCity && a[15] != null) s._city = a[15] >= 0 ? S.cities[a[15]] || null : null; return s; };
+const snap = s => ({id: s.id, name: s.name, url: s.url, icon: s.icon, cc: s.cc, state: s.state, lat: s.lat, lng: s.lng, tags: s.tags, lang: s.lang, hls: s.hls, br: s.br, codec: s.codec, clicks: s.clicks, home: s.home, place: s.place});
+
+async function downloadStations(onProgress) {
+  const LIMIT = 4000, byId = new Map();
+  for (let page = 0, offset = 0; page < 25; page++, offset += LIMIT) {
+    const raw = await api(`/json/stations/search?has_geo_info=true&hidebroken=true&order=clickcount&reverse=true&limit=${LIMIT}&offset=${offset}`, 90000);
+    for (const r of raw) { const s = fromApi(r); if (s.lat != null && s.url && s.name && !(s.lat === 0 && s.lng === 0)) byId.set(s.id, s); }
+    onProgress([...byId.values()]);
+    if (raw.length < LIMIT) break;
+  }
+  return [...byId.values()];
+}
+
+/* ---------- cities and places ---------- */
+function loadCities(json) {
+  S.cities = json.c.map(([name, cc, lat, lng, tzi, pop], i) => ({name, cc, lat, lng, tz: json.tz[tzi], pop, i}));
+  for (const c of S.cities) { const k = Math.floor(c.lat) + ',' + Math.floor(c.lng); (S.cityGrid.get(k) || S.cityGrid.set(k, []).get(k)).push(c); }
+}
+function nearestCity(lat, lng, maxKm) {
+  const cos = Math.max(0.05, Math.cos(lat * Math.PI / 180));
+  const rLat = Math.ceil(maxKm / 111), rLng = Math.min(180, Math.ceil(maxKm / (111 * cos)));
+  const la = Math.floor(lat), lo = Math.floor(lng);
+  let best = null, bd = Infinity;
+  for (let i = la - rLat; i <= la + rLat; i++) for (let j = lo - rLng; j <= lo + rLng; j++) {
+    const jj = ((j + 180) % 360 + 360) % 360 - 180;
+    const arr = S.cityGrid.get(i + ',' + jj); if (!arr) continue;
+    for (const c of arr) {
+      let dl = c.lng - lng; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
+      const dx = dl * 111 * cos, dy = (c.lat - lat) * 111, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > maxKm) continue;
+      const w = c.pop > 1e6 ? 0.6 : c.pop > 3e5 ? 0.8 : 1; // big cities pull their suburbs in
+      if (d * w < bd) { bd = d * w; best = c; }
+    }
+  }
+  return best;
+}
+function buildPlaces() {
+  const map = new Map();
+  for (const s of S.stations) {
+    const c = s._city !== undefined ? s._city : (s._city = nearestCity(s.lat, s.lng, 35));
+    const key = c ? `c:${c.name}:${c.cc}` : `g:${Math.round(s.lat * 2)}:${Math.round(s.lng * 2)}`;
+    let p = map.get(key);
+    if (!p) { p = {id: key, name: c ? c.name : '', cc: c ? c.cc : s.cc, lat: c ? c.lat : 0, lng: c ? c.lng : 0, tz: c ? c.tz : null, stations: [], vis: [], cluster: !c, _a: 0, _b: 0, _st: {}}; map.set(key, p); }
+    p.stations.push(s); s.place = key;
+    if (!c) { p._a += s.lat; p._b += s.lng; if (s.state) p._st[s.state] = (p._st[s.state] || 0) + 1; }
+  }
+  for (const p of map.values()) {
+    p.stations.sort((a, b) => b.clicks - a.clicks);
+    if (p.cluster) {
+      p.lat = p._a / p.stations.length; p.lng = p._b / p.stations.length;
+      const top = Object.entries(p._st).sort((a, b) => b[1] - a[1])[0];
+      p.name = top ? top[0] : regionName(p.cc);
+      const nc = nearestCity(p.lat, p.lng, 900); p.tz = nc ? nc.tz : null;
+    }
+    p.country = regionName(p.cc); p.key = norm(p.name);
+    delete p._a; delete p._b; delete p._st;
+  }
+  S.places = [...map.values()]; S.placeById = map;
+}
+function computeFacets() {
+  const t = new Map(), l = new Map();
+  for (const s of S.stations) { for (const x of s.tags) t.set(x, (t.get(x) || 0) + 1); if (s.lang) l.set(s.lang, (l.get(s.lang) || 0) + 1); }
+  S.facets.tags = [...t].sort((a, b) => b[1] - a[1]).slice(0, 28).map(x => x[0]);
+  S.facets.langs = [...l].sort((a, b) => b[1] - a[1]).slice(0, 18).map(x => x[0]);
+  if (S.settings.tag && !S.facets.tags.includes(S.settings.tag)) S.facets.tags.unshift(S.settings.tag);
+  if (S.settings.lang && !S.facets.langs.includes(S.settings.lang)) S.facets.langs.unshift(S.settings.lang);
+}
+const matches = s => (!S.settings.tag || s.tags.includes(S.settings.tag)) && (!S.settings.lang || s.lang === S.settings.lang);
+function applyFilter() {
+  const f = S.settings.tag || S.settings.lang;
+  S.visible = [];
+  for (const p of S.places) { p.vis = f ? p.stations.filter(matches) : p.stations; if (p.vis.length) S.visible.push(p); }
+  updatePoints(); renderFilterPill();
+  if (S.place && !S.place.vis.length) { S.place = null; setHalo(null); }
+  checkCenter(true);
+  renderReadout(); if (S.tab === 'globe' || S.tab === 'settings') renderTab();
+}
+function setStations(list, final) {
+  S.stations = list; S.byId = new Map(list.map(s => [s.id, s]));
+  const prev = S.place && S.place.id;
+  buildPlaces(); computeFacets();
+  S.place = prev ? S.placeById.get(prev) || null : null;
+  applyFilter();
+  if (final) seedFavs();
+}
+function placeOf(s) { return s && s.place ? S.placeById.get(s.place) || null : null; }
+function placeLabel(s) { const p = placeOf(s); if (p) return [p.name, p.country !== p.name && p.country].filter(Boolean).join(', '); return [s.state, regionName(s.cc)].filter(Boolean).join(', '); }
+
+/* ---------- globe ---------- */
+const wrap = $('#globeWrap');
+const globe = Globe({animateIn: false, waitForGlobeReady: true, rendererConfig: {antialias: true, alpha: true}})($('#globe'))
+  .backgroundColor('rgba(0,0,0,0)')
+  .globeImageUrl('img/earth.jpg')
+  .showAtmosphere(true).atmosphereColor('#7C86FF').atmosphereAltitude(0.13)
+  .enablePointerInteraction(false);
+globe.renderer().setPixelRatio(Math.min(2, devicePixelRatio || 1));
+{ const m = globe.globeMaterial(); m.shininess = 2; if (m.emissive) m.emissive.set('#0B1040'); }
+const controls = globe.controls();
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+controls.maxDistance = 560;
+
+const PR = Math.min(2, devicePixelRatio || 1);
+const dotMat = new THREE.ShaderMaterial({
+  uniforms: {uScale: {value: 1}, uPR: {value: PR}},
+  vertexShader: `attribute float aSize; attribute vec3 aColor; varying vec3 vColor; uniform float uScale; uniform float uPR;
+    void main(){ vColor = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale * uPR; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vColor; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vColor, smoothstep(0.5, 0.36, d)); }`,
+  transparent: true, depthWrite: false
+});
+const dotGeo = new THREE.BufferGeometry();
+const dots = new THREE.Points(dotGeo, dotMat); dots.frustumCulled = false; dots.renderOrder = 10;
+globe.scene().add(dots);
+const haloMat = new THREE.ShaderMaterial({
+  uniforms: {uPR: {value: PR}, uSize: {value: 30}},
+  vertexShader: `uniform float uPR; uniform float uSize; void main(){ gl_PointSize = uSize * uPR; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.30, 0.36, d) * smoothstep(0.48, 0.42, d); if (a < 0.01) discard; gl_FragColor = vec4(1.0, 0.945, 0.816, a); }`,
+  transparent: true, depthWrite: false
+});
+const haloGeo = new THREE.BufferGeometry(); haloGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+const halo = new THREE.Points(haloGeo, haloMat); halo.frustumCulled = false; halo.renderOrder = 11; halo.visible = false;
+globe.scene().add(halo);
+
+function updatePoints() {
+  const n = S.visible.length, pos = new Float32Array(n * 3), size = new Float32Array(n), col = new Float32Array(n * 3);
+  const favs = new Set(S.favs.map(f => f.id)), A = hexRGB('#FFB547'), G = hexRGB('#FFF1D0');
+  S.visible.forEach((p, i) => {
+    const c = globe.getCoords(p.lat, p.lng, 0.004);
+    pos[i * 3] = c.x; pos[i * 3 + 1] = c.y; pos[i * 3 + 2] = c.z;
+    const fav = p.vis.some(s => favs.has(s.id));
+    size[i] = Math.min(9, 2.6 + 1.2 * Math.sqrt(p.vis.length)) + (fav ? 2 : 0);
+    col.set(fav ? G : A, i * 3);
+  });
+  dotGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  dotGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  dotGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  dotGeo.computeBoundingSphere();
+}
+function setHalo(p) {
+  if (!p) { halo.visible = false; return; }
+  const c = globe.getCoords(p.lat, p.lng, 0.004); haloGeo.attributes.position.array.set([c.x, c.y, c.z]); haloGeo.attributes.position.needsUpdate = true; halo.visible = true;
+}
+// tuning-dial ticks around the reticle
+{ const g = $('#dial'); let h = ''; for (let i = 0; i < 72; i++) { const a = i * 5 * Math.PI / 180, major = i % 6 === 0, r1 = major ? 34 : 37, r2 = 42; h += `<line class="${major ? 'major' : ''}" x1="${(Math.sin(a) * r1).toFixed(2)}" y1="${(-Math.cos(a) * r1).toFixed(2)}" x2="${(Math.sin(a) * r2).toFixed(2)}" y2="${(-Math.cos(a) * r2).toFixed(2)}"/>`; } g.innerHTML = h; }
+
+function angDist(lat1, lng1, lat2, lng2) { let dl = Math.abs(lng1 - lng2); if (dl > 180) dl = 360 - dl; const dx = dl * Math.cos((lat1 + lat2) * Math.PI / 360), dy = lat1 - lat2; return Math.sqrt(dx * dx + dy * dy); }
+function nearestPlace(lat, lng, maxDeg) { let best = null, bd = maxDeg; for (const p of S.visible) { if (Math.abs(p.lat - lat) > bd) continue; const d = angDist(lat, lng, p.lat, p.lng); if (d < bd) { bd = d; best = p; } } return best; }
+const captureDeg = alt => Math.min(6, Math.max(0.06, alt * 2.2));
+
+let lastCam = '', autoT = 0, povSaveT = 0;
+function checkCenter(force) {
+  const pov = globe.pointOfView();
+  const key = pov.lat.toFixed(4) + pov.lng.toFixed(4) + pov.altitude.toFixed(4);
+  if (key === lastCam && !force) return; lastCam = key;
+  dotMat.uniforms.uScale.value = Math.min(1.7, Math.max(0.9, 1 + (2.2 - pov.altitude) * 0.28));
+  $('#dial').style.transform = `rotate(${-pov.lng}deg)`;
+  const p = nearestPlace(pov.lat, pov.lng, captureDeg(pov.altitude));
+  const hit = !!p; if (hit !== S.hit) { S.hit = hit; $('#reticle').classList.toggle('hit', hit); }
+  if (p && p !== S.place) selectPlace(p, true);
+  clearTimeout(povSaveT); povSaveT = setTimeout(() => LS.set('pov', globe.pointOfView()), 800);
+}
+(function loop() { checkCenter(false); requestAnimationFrame(loop); })();
+
+function selectPlace(p, fromGlobe) {
+  S.place = p; setHalo(p); renderReadout();
+  if (S.tab === 'globe') { renderTab(); $('#sheetBody').scrollTop = 0; }
+  clearTimeout(autoT);
+  if (fromGlobe && S.settings.autoplay && S.unlocked && p && p.vis.length) {
+    autoT = setTimeout(() => { if (S.place === p && (!S.current || placeOf(S.current) !== p || !S.playing)) play(p.vis[0], p.vis); }, 1100);
+  }
+}
+function flyTo(p, alt) {
+  const cur = globe.pointOfView();
+  globe.pointOfView({lat: p.lat, lng: p.lng, altitude: alt ?? Math.min(cur.altitude, 1.5)}, reduceMotion ? 0 : 900);
+  selectPlace(p, false);
+}
+// tap on a dot: rotate it under the reticle
+let tap = null;
+wrap.addEventListener('pointerdown', e => { tap = e.isPrimary ? {x: e.clientX, y: e.clientY, t: performance.now()} : null; });
+wrap.addEventListener('pointerup', e => {
+  if (!tap || !e.isPrimary) return; const t = tap; tap = null;
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8 || performance.now() - t.t > 400) return;
+  const r = wrap.getBoundingClientRect(), c = globe.toGlobeCoords(e.clientX - r.left, e.clientY - r.top);
+  if (!c) return;
+  const p = nearestPlace(c.lat, c.lng, Math.max(0.2, globe.pointOfView().altitude * 3.4));
+  if (p) flyTo(p);
+});
+new ResizeObserver(() => { globe.width(wrap.clientWidth).height(wrap.clientHeight); }).observe(wrap);
+
+$('#locateBtn').onclick = () => {
+  if (!navigator.geolocation) return toast('Este dispositivo no comparte su ubicación');
+  navigator.geolocation.getCurrentPosition(
+    pos => { const {latitude: lat, longitude: lng} = pos.coords; const p = nearestPlace(lat, lng, 3); if (p) flyTo(p, 0.7); else globe.pointOfView({lat, lng, altitude: 0.7}, 900); },
+    () => toast('Activa la ubicación para Onda en Ajustes del iPhone'), {timeout: 10000, maximumAge: 600000});
+};
+
+/* ---------- readout ---------- */
+const tzFmt = new Map();
+function timeIn(tz) { if (!tz) return ''; try { let f = tzFmt.get(tz); if (!f) tzFmt.set(tz, f = new Intl.DateTimeFormat('es-ES', {hour: '2-digit', minute: '2-digit', timeZone: tz})); return f.format(new Date()); } catch { return ''; } }
+function offsetLabel(tz) {
+  if (!tz) return '';
+  try {
+    const now = new Date(), there = new Date(now.toLocaleString('en-US', {timeZone: tz})), here = new Date(now.toLocaleString('en-US'));
+    const h = Math.round((there - here) / 900000) / 4;
+    if (!h) return 'Tu misma hora';
+    const v = Math.abs(h), s = Number.isInteger(v) ? v : v.toFixed(2).replace(/0$/, '').replace('.', ',');
+    return (h > 0 ? '+' : '−') + s + ' h';
+  } catch { return ''; }
+}
+function renderReadout() {
+  const p = S.place;
+  if (!p) {
+    $('#rdPlace').textContent = S.stations.length ? 'Gira el globo' : 'Onda';
+    $('#rdMeta').textContent = S.stations.length ? 'Centra un punto para ver sus emisoras' : (S.loadingData ? 'Cargando emisoras' : '');
+    $('#rdTime').textContent = ''; $('#rdOff').textContent = ''; return;
+  }
+  $('#rdPlace').textContent = p.name;
+  const n = p.vis.length;
+  $('#rdMeta').textContent = (p.country && p.name !== p.country ? p.country + ', ' : '') + nf.format(n) + (n === 1 ? ' emisora' : ' emisoras');
+  $('#rdTime').textContent = timeIn(p.tz); $('#rdOff').textContent = offsetLabel(p.tz);
+}
+setInterval(() => { if (S.place) { $('#rdTime').textContent = timeIn(S.place.tz); } }, 20000);
+
+function renderFilterPill() {
+  const parts = [S.settings.tag && tagLabel(S.settings.tag), S.settings.lang && langLabel(S.settings.lang)].filter(Boolean);
+  $('#filterPill').classList.toggle('on', parts.length > 0);
+  $('#filterTxt').textContent = parts.join(', ');
+}
+$('#filterTxt').onclick = () => setTab('settings');
+$('#filterClear').onclick = () => { S.settings.tag = null; S.settings.lang = null; saveSettings(); applyFilter(); };
+
+/* ---------- sheet + tabs ---------- */
+function setSheet(open) {
+  S.sheetOpen = open; $('#sheet').classList.toggle('open', open);
+  $('#top').classList.toggle('hide', open);
+  if (!open && S.tab !== 'globe') setTab('globe');
+}
+function setTab(t) {
+  const changed = S.tab !== t; S.tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  if (t === 'globe') { if (changed) setSheet(false); } else setSheet(true);
+  renderTab(); if (changed) $('#sheetBody').scrollTop = 0;
+  if (t === 'search') setTimeout(() => $('#q')?.focus(), 350);
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  if (b.dataset.tab === S.tab && b.dataset.tab === 'globe') setSheet(!S.sheetOpen); else setTab(b.dataset.tab);
+});
+{ // drag the handle to open/close
+  const g = $('#grab'); let y0 = null, moved = false;
+  g.addEventListener('pointerdown', e => { if (e.target.closest('button,input')) return; y0 = e.clientY; moved = false; g.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointermove', e => { if (y0 != null && Math.abs(e.clientY - y0) > 6) moved = true; });
+  g.addEventListener('pointerup', e => {
+    if (y0 == null) return; const dy = e.clientY - y0; y0 = null;
+    if (!moved) setSheet(!S.sheetOpen); else if (dy < -30) setSheet(true); else if (dy > 30) setSheet(false);
+  });
+}
+
+function stationIcon(s) {
+  const letter = esc((s.name.match(/[\p{L}\p{N}]/u) || ['·'])[0].toLocaleUpperCase('es'));
+  const img = s.icon && /^https?:/i.test(s.icon) ? `<img src="${esc(https(s.icon))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  return letter + img;
+}
+function stationSub(s, mode) {
+  if (mode === 'place') { const bits = s.tags.slice(0, 2).map(tagLabel); if (s.br) bits.push(s.br + ' kbps'); return bits.join(', ') || regionName(s.cc); }
+  return placeLabel(s);
+}
+const isFav = id => S.favs.some(f => f.id === id);
+function rows(list, mode) {
+  const base = S.listCtx.length; S.listCtx.push(...list);
+  return list.map((s, i) => {
+    const on = S.current && S.current.id === s.id, fav = isFav(s.id);
+    return `<div class="row${on ? ' on' : ''}${on && S.playing ? ' live' : ''}" data-i="${base + i}" role="button" tabindex="0">
+      <span class="ico">${stationIcon(s)}</span>
+      <span class="txt"><span class="nm">${esc(s.name)}</span><span class="sub">${esc(stationSub(s, mode))}</span></span>
+      <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+      <button class="heart${fav ? ' is' : ''}" data-fav="${base + i}" aria-label="${fav ? 'Quitar de favoritas' : 'Guardar en favoritas'}">${ICON.heart}</button></div>`;
+  }).join('');
+}
+function renderTab() {
+  const head = $('#sheetHead'), body = $('#sheetBody');
+  S.listCtx = [];
+  if (S.tab === 'globe') {
+    const p = S.place;
+    if (!p) { head.innerHTML = `<h2>Emisoras</h2>`; body.innerHTML = `<div class="hint">${S.stations.length ? 'Gira el globo hasta que un punto quede dentro del círculo, o toca un punto directamente.' : 'Cargando el directorio de emisoras del mundo. La primera vez tarda un poco; después se abre al instante.'}</div>`; return; }
+    head.innerHTML = `<h2>${nf.format(p.vis.length)} ${p.vis.length === 1 ? 'emisora' : 'emisoras'} en ${esc(p.name)}</h2>`;
+    body.innerHTML = rows(p.vis, 'place');
+  } else if (S.tab === 'favs') {
+    head.innerHTML = `<h2>Favoritas</h2>`;
+    body.innerHTML = S.favs.length ? rows(S.favs, 'any') : `<div class="hint">Toca el corazón de una emisora para guardarla aquí. Sus puntos brillan en blanco en el globo.</div>`;
+  } else if (S.tab === 'recents') {
+    head.innerHTML = `<h2>Recientes</h2>${S.recents.length ? '<button class="act" id="clearRecents">Borrar historial</button>' : ''}`;
+    body.innerHTML = S.recents.length ? rows(S.recents, 'any') : `<div class="hint">Aquí aparecen las últimas emisoras que escuches.</div>`;
+    const b = $('#clearRecents'); if (b) b.onclick = () => { S.recents = []; LS.set('recents', []); renderTab(); };
+  } else if (S.tab === 'search') {
+    head.innerHTML = `<h2>Buscar</h2>`;
+    if (!$('#q', body)) { body.innerHTML = `<div class="searchbox"><input id="q" type="search" placeholder="Emisora o ciudad" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></div><div id="results"></div>`; $('#q').oninput = onSearch; }
+    renderResults();
+  } else if (S.tab === 'settings') {
+    head.innerHTML = `<h2>Ajustes</h2>`; body.innerHTML = settingsHtml(); bindSettings();
+  }
+}
+$('#sheetBody').addEventListener('click', e => {
+  const h = e.target.closest('[data-fav]');
+  if (h) { e.stopPropagation(); toggleFav(S.listCtx[+h.dataset.fav]); return; }
+  const pl = e.target.closest('[data-place]');
+  if (pl) { const p = S.placeById.get(pl.dataset.place); if (p) { setTab('globe'); flyTo(p, 0.9); } return; }
+  const r = e.target.closest('.row[data-i]');
+  if (r) {
+    const s = S.listCtx[+r.dataset.i];
+    const ctx = S.tab === 'globe' ? S.place.vis : S.tab === 'favs' ? S.favs.slice() : S.tab === 'recents' ? S.recents.slice() : (S.searchStations || [s]);
+    play(s, ctx);
+  }
+});
+$('#sheetBody').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('row')) { e.preventDefault(); e.target.click(); } });
+function refreshRows() { // update now-playing marks without rebuilding lists
+  document.querySelectorAll('#sheetBody .row[data-i]').forEach(r => { const s = S.listCtx[+r.dataset.i]; const on = !!(S.current && s && s.id === S.current.id); r.classList.toggle('on', on); r.classList.toggle('live', on && S.playing); });
+}
+
+/* ---------- search ---------- */
+let searchT = 0, searchSeq = 0;
+S.search = {q: '', places: [], local: [], online: []};
+function onSearch(e) {
+  const q = e.target.value; S.search.q = q; clearTimeout(searchT);
+  const n = norm(q);
+  if (n.length < 2) { S.search.places = []; S.search.local = []; S.search.online = []; renderResults(); return; }
+  S.search.places = S.visible.filter(p => p.key.includes(n)).sort((a, b) => (b.key.startsWith(n) - a.key.startsWith(n)) || (b.vis.length - a.vis.length)).slice(0, 6);
+  S.search.local = []; for (const s of S.stations) { if (norm(s.name).includes(n) && matches(s)) { S.search.local.push(s); } }
+  S.search.local.sort((a, b) => b.clicks - a.clicks); S.search.local = S.search.local.slice(0, 40);
+  S.search.online = []; renderResults();
+  const seq = ++searchSeq;
+  searchT = setTimeout(async () => {
+    try {
+      const raw = await api(`/json/stations/search?name=${encodeURIComponent(q.trim())}&hidebroken=true&order=clickcount&reverse=true&limit=30`, 12000);
+      if (seq !== searchSeq) return;
+      const have = new Set(S.search.local.map(s => s.id));
+      S.search.online = raw.map(fromApi).filter(s => s.url && !have.has(s.id)).map(s => S.byId.get(s.id) || s);
+      renderResults();
+    } catch {}
+  }, 450);
+}
+function renderResults() {
+  const box = $('#results'); if (!box) return;
+  const {q, places, local, online} = S.search;
+  if (norm(q).length < 2) { box.innerHTML = `<div class="hint">Escribe el nombre de una emisora o de una ciudad.</div>`; return; }
+  const all = local.concat(online); S.searchStations = all;
+  // keep listCtx indices stable: rebuild from scratch for this tab
+  S.listCtx = [];
+  let h = '';
+  if (places.length) h += `<div class="grp">Lugares</div>` + places.map(p => `<div class="row" data-place="${esc(p.id)}" role="button" tabindex="0"><span class="ico place-ico">${ICON.pin.replace('class="ic"', 'class="ic" style="width:20px;height:20px"')}</span><span class="txt"><span class="nm">${esc(p.name)}</span><span class="sub">${p.country ? esc(p.country) + ', ' : ''}${nf.format(p.vis.length)} ${p.vis.length === 1 ? 'emisora' : 'emisoras'}</span></span></div>`).join('');
+  if (all.length) h += `<div class="grp">Emisoras</div>` + rows(all, 'any');
+  if (!places.length && !all.length) h += `<div class="hint">Sin resultados para «${esc(q)}». Prueba con otra parte del nombre.</div>`;
+  box.innerHTML = h;
+}
+
+/* ---------- settings ---------- */
+function settingsHtml() {
+  const t = S.settings.tag, l = S.settings.lang, nSt = S.stations.length, nPl = S.places.length;
+  const d = S.updatedAt ? new Date(S.updatedAt).toLocaleDateString('es-ES', {day: 'numeric', month: 'long'}) : '';
+  return `
+  <section class="set"><h3>Género</h3><div class="chips">
+    <button class="chip${!t ? ' on' : ''}" data-tag="">Todos</button>
+    ${S.facets.tags.map(x => `<button class="chip${t === x ? ' on' : ''}" data-tag="${esc(x)}">${esc(tagLabel(x))}</button>`).join('')}</div></section>
+  <section class="set"><h3>Idioma</h3><div class="chips">
+    <button class="chip${!l ? ' on' : ''}" data-lang="">Todos</button>
+    ${S.facets.langs.map(x => `<button class="chip${l === x ? ' on' : ''}" data-lang="${esc(x)}">${esc(langLabel(x))}</button>`).join('')}</div></section>
+  <section class="set"><h3>Reproducción</h3>
+    <label class="switch-row"><span>Reproducir al llegar a un lugar<small>Suena la emisora más escuchada del punto que queda dentro del círculo.</small></span><input type="checkbox" role="switch" id="autoplay"${S.settings.autoplay ? ' checked' : ''}></label></section>
+  <section class="set"><h3>Favoritas</h3><p>Se guardan solo en este dispositivo. Exporta una copia para pasarlas a otro.</p>
+    <div class="btns"><button class="btn" id="exportFavs">Exportar</button><button class="btn" id="importFavs">Importar</button></div></section>
+  <section class="set"><h3>Directorio</h3>
+    <p>${nSt ? `${nf.format(nSt)} emisoras en ${nf.format(nPl)} lugares${d ? `, actualizado el ${d}` : ''}.` : 'Aún no hay emisoras cargadas.'} Datos de radio-browser.info, un directorio abierto mantenido por su comunidad.</p>
+    <button class="btn" id="refreshData"${S.loadingData ? ' disabled' : ''}>${S.loadingData ? 'Actualizando…' : 'Actualizar emisoras'}</button></section>`;
+}
+function bindSettings() {
+  document.querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { S.settings.tag = b.dataset.tag || null; saveSettings(); applyFilter(); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { S.settings.lang = b.dataset.lang || null; saveSettings(); applyFilter(); });
+  $('#autoplay').onchange = e => { S.settings.autoplay = e.target.checked; saveSettings(); };
+  $('#exportFavs').onclick = () => {
+    const blob = new Blob([JSON.stringify({app: 'onda', v: 1, favs: S.favs}, null, 1)], {type: 'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'onda-favoritas.json'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  $('#importFavs').onclick = () => $('#importFile').click();
+  $('#refreshData').onclick = () => refreshData(true);
+}
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); const list = Array.isArray(j) ? j : j.favs; let n = 0;
+    for (const s of list || []) if (s && s.id && s.url && !isFav(s.id)) { S.favs.push(s); n++; }
+    LS.set('favs', S.favs); updatePoints(); toast(n ? `${n} favoritas importadas` : 'No había favoritas nuevas en el archivo');
+  } catch { toast('El archivo no es una copia de favoritas de Onda'); }
+  e.target.value = '';
+};
+
+/* ---------- favorites + recents ---------- */
+function toggleFav(s, silent) {
+  if (!s) return;
+  if (isFav(s.id)) { S.favs = S.favs.filter(f => f.id !== s.id); if (!silent) toast('Quitada de favoritas'); }
+  else { S.favs.push(snap(s)); if (!silent) toast('Guardada en favoritas'); }
+  LS.set('favs', S.favs); updatePoints(); renderPlayer();
+  if (S.tab === 'favs') renderTab(); else document.querySelectorAll(`#sheetBody [data-fav]`).forEach(b => { const x = S.listCtx[+b.dataset.fav]; if (x) { const on = isFav(x.id); b.classList.toggle('is', on); b.setAttribute('aria-label', on ? 'Quitar de favoritas' : 'Guardar en favoritas'); } });
+}
+function pushRecent(s) { S.recents = [snap(s)].concat(S.recents.filter(r => r.id !== s.id)).slice(0, 30); LS.set('recents', S.recents); }
+const SEEDS = [{q: ['esradio'], cc: 'ES'}, {q: ['cope', 'madrid'], cc: 'ES'}, {q: ['aspen'], cc: 'AR'}];
+async function seedFavs() {
+  if (LS.get('seeded', false)) return; LS.set('seeded', true);
+  if (S.favs.length) return;
+  for (const sd of SEEDS) {
+    let c = S.stations.filter(s => s.cc === sd.cc && sd.q.every(t => norm(s.name).includes(t)));
+    if (!c.length) { try { const raw = await api(`/json/stations/search?name=${encodeURIComponent(sd.q.join(' '))}&countrycode=${sd.cc}&hidebroken=true&order=clickcount&reverse=true&limit=10`); c = raw.map(fromApi).filter(s => s.url); } catch {} }
+    if (c.length) { c.sort((a, b) => b.clicks - a.clicks); S.favs.push(snap(S.byId.get(c[0].id) || c[0])); }
+  }
+  LS.set('favs', S.favs); updatePoints(); if (S.tab === 'favs') renderTab();
+}
+
+/* ---------- audio ---------- */
+const audio = $('#audio');
+let playSeq = 0;
+function tryUrl(url, seq) {
+  return new Promise((res, rej) => {
+    const done = (ok, err) => { audio.removeEventListener('playing', okF); audio.removeEventListener('error', badF); clearTimeout(t); ok ? res() : rej(err); };
+    const okF = () => done(true), badF = () => done(false, new Error('stream'));
+    audio.addEventListener('playing', okF); audio.addEventListener('error', badF);
+    const t = setTimeout(() => done(false, new Error('timeout')), 15000);
+    audio.src = url;
+    const p = audio.play(); if (p && p.catch) p.catch(err => { if (seq === playSeq && err.name !== 'AbortError') done(false, err); });
+  });
+}
+async function play(s, ctx) {
+  if (!s) return;
+  const seq = ++playSeq;
+  S.current = snap(S.byId.get(s.id) || s); S.ctx = ctx && ctx.length ? ctx : [s];
+  S.loading = true; S.playing = false; S.error = false; renderPlayer(); refreshRows();
+  LS.set('last', S.current);
+  const urls = location.protocol === 'https:' && /^http:/i.test(s.url) ? [https(s.url), s.url] : [s.url];
+  for (const u of urls) {
+    try { await tryUrl(u, seq); if (seq !== playSeq) return; S.loading = false; S.playing = true; S.unlocked = true; pushRecent(s); renderPlayer(); refreshRows(); mediaMeta(); countClick(s); return; }
+    catch (e) { if (seq !== playSeq) return; if (e && e.name === 'NotAllowedError') break; }
+  }
+  if (seq !== playSeq) return;
+  S.loading = false; S.playing = false; S.error = true; renderPlayer(); refreshRows();
+  toast('Esta emisora no responde ahora');
+}
+function stop() { playSeq++; audio.pause(); audio.removeAttribute('src'); audio.load(); S.playing = false; S.loading = false; renderPlayer(); refreshRows(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; }
+function step(dir) {
+  if (!S.current) return; const list = S.ctx.length ? S.ctx : [S.current];
+  const i = list.findIndex(x => x.id === S.current.id); const n = list[(i + dir + list.length) % list.length];
+  if (n) play(n, list);
+}
+function countClick(s) { if (S.api) fetch(S.api + '/json/url/' + s.id).catch(() => {}); }
+function mediaMeta() {
+  if (!('mediaSession' in navigator) || !S.current) return;
+  const s = S.current, art = s.icon && /^https?:/i.test(s.icon) ? [{src: https(s.icon), sizes: '256x256'}] : [{src: 'img/icon-512.png', sizes: '512x512', type: 'image/png'}];
+  try { navigator.mediaSession.metadata = new MediaMetadata({title: s.name, artist: placeLabel(s), album: 'Onda', artwork: art}); } catch {}
+  navigator.mediaSession.playbackState = 'playing';
+}
+if ('mediaSession' in navigator) {
+  const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
+  h('play', () => S.current && play(S.current, S.ctx)); h('pause', stop); h('stop', stop);
+  h('nexttrack', () => step(1)); h('previoustrack', () => step(-1));
+}
+audio.addEventListener('pause', () => { if (S.playing) { S.playing = false; renderPlayer(); refreshRows(); } });
+audio.addEventListener('waiting', () => { if (S.playing) { S.loading = true; renderPlayer(); } });
+audio.addEventListener('playing', () => { if (S.loading && S.current) { S.loading = false; S.playing = true; renderPlayer(); refreshRows(); } });
+
+function renderPlayer() {
+  const s = S.current;
+  $('#plName').textContent = s ? s.name : 'Nada sonando';
+  const sub = $('#plSub');
+  if (!s) sub.textContent = 'Gira el globo y toca una emisora';
+  else if (S.error) sub.innerHTML = `No conecta. <a href="${esc(s.url)}" target="_blank" rel="noopener">Abrir el enlace directo</a>`;
+  else if (S.loading) sub.textContent = 'Conectando…';
+  else { const p = placeOf(s); sub.innerHTML = (p ? ICON.pin : '') + `<span>${esc(placeLabel(s))}</span>`; }
+  $('#plArt').innerHTML = s ? stationIcon(s) : '';
+  $('#plToggle').innerHTML = S.loading ? '<span class="spin"></span>' : S.playing ? ICON.stop : ICON.play;
+  $('#plToggle').setAttribute('aria-label', S.playing ? 'Parar' : 'Reproducir');
+  $('#plToggle').disabled = !s; $('#plNext').disabled = !s || S.ctx.length < 2; $('#plFav').disabled = !s;
+  const fav = s && isFav(s.id); $('#plFav').classList.toggle('is', !!fav); $('#plFav').setAttribute('aria-label', fav ? 'Quitar de favoritas' : 'Guardar en favoritas');
+  renderTimer();
+}
+$('#plToggle').onclick = () => { if (!S.current) return; if (S.playing || S.loading) stop(); else play(S.current, S.ctx); };
+$('#plNext').onclick = () => step(1);
+$('#plFav').onclick = () => S.current && toggleFav(S.current);
+$('#plInfo').onclick = e => { if (e.target.closest('a')) return; const p = placeOf(S.current); if (p) { setTab('globe'); flyTo(p, 0.6); } };
+
+/* ---------- sleep timer ---------- */
+const TIMER_OPTS = [15, 30, 45, 60, 90, 120];
+function renderTimer() {
+  const b = $('#plTimer'), on = S.timerEnd > Date.now();
+  b.classList.toggle('is', on); b.querySelector('b')?.remove();
+  if (on) { const m = Math.ceil((S.timerEnd - Date.now()) / 60000); b.insertAdjacentHTML('beforeend', `<b>${m}</b>`); b.setAttribute('aria-label', `Temporizador: quedan ${m} min`); }
+  else b.setAttribute('aria-label', 'Temporizador de apagado');
+}
+$('#plTimer').onclick = () => {
+  const on = S.timerEnd > Date.now(), m = on ? Math.ceil((S.timerEnd - Date.now()) / 60000) : 0;
+  $('#action').innerHTML = `<h3>Temporizador de apagado</h3><p>${on ? `La radio se para en ${m} min.` : 'Elige cuándo se para la radio.'}</p>
+    <div class="opts">${TIMER_OPTS.map(x => `<button class="opt" data-min="${x}">${x < 60 ? x + ' min' : (x / 60).toString().replace('.', ',') + ' h'}</button>`).join('')}</div>
+    ${on ? '<button class="opt" data-min="0" style="width:100%;margin-top:8px">Desactivar temporizador</button>' : ''}
+    <button class="cancel" data-close>Cerrar</button>`;
+  $('#overlay').classList.add('on');
+};
+$('#overlay').onclick = e => {
+  if (e.target.id === 'overlay' || e.target.closest('[data-close]')) { $('#overlay').classList.remove('on'); return; }
+  const o = e.target.closest('[data-min]'); if (!o) return;
+  const m = +o.dataset.min; S.timerEnd = m ? Date.now() + m * 60000 : 0;
+  $('#overlay').classList.remove('on'); renderTimer();
+  toast(m ? `La radio se parará en ${m < 60 ? m + ' min' : (m / 60).toString().replace('.', ',') + ' h'}` : 'Temporizador desactivado');
+};
+setInterval(() => {
+  if (!S.timerEnd) return;
+  if (Date.now() >= S.timerEnd) { S.timerEnd = 0; stop(); toast('Temporizador: radio parada'); }
+  renderTimer();
+}, 10000);
+
+/* ---------- loading ---------- */
+function status(html) { const s = $('#status'); s.innerHTML = html || ''; s.classList.toggle('on', !!html); }
+async function refreshData(manual) {
+  if (S.loadingData) return; S.loadingData = true; renderReadout(); if (S.tab === 'settings') renderTab();
+  const first = !S.stations.length;
+  status(first ? 'Conectando con el directorio' : 'Actualizando emisoras');
+  try {
+    const list = await downloadStations(part => { status(`${first ? 'Cargando' : 'Actualizando'} emisoras: ${nf.format(part.length)}`); if (first) setStations(part, false); });
+    S.updatedAt = Date.now(); setStations(list, true);
+    idb.set('stations', {t: S.updatedAt, nc: S.cities.length, v: list.map(pack)}).catch(() => {});
+    status(''); if (manual) toast(`${nf.format(list.length)} emisoras al día`);
+  } catch (e) {
+    console.error('Onda: carga de emisoras', e);
+    status(first ? 'No se pudo conectar con el directorio de emisoras <button id="retry">Reintentar</button>' : '');
+    const r = $('#retry'); if (r) r.onclick = () => refreshData(true);
+    if (!first && manual) toast('No se pudo actualizar. Sigues con la lista guardada');
+  }
+  S.loadingData = false; renderReadout(); if (S.tab === 'settings' || S.tab === 'globe') renderTab();
+}
+async function init() {
+  const pov = LS.get('pov', null) || {lat: 40.4, lng: -3.7, altitude: 2.1};
+  globe.pointOfView(pov, 0);
+  renderPlayer(); renderReadout(); renderTab(); renderFilterPill();
+  try { loadCities(await (await fetch('data/cities.json')).json()); } catch { toast('Falta el archivo de ciudades'); }
+  let cache = null; try { cache = await idb.get('stations'); } catch {}
+  if (cache && cache.v && cache.v.length) {
+    const withCity = cache.nc === S.cities.length;
+    S.updatedAt = cache.t; setStations(cache.v.map(a => unpack(a, withCity)), true);
+    if (Date.now() - cache.t > 10 * 864e5) refreshData(false);
+  } else refreshData(false);
+  renderPlayer();
+}
+init();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
