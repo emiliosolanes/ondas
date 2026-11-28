@@ -16,7 +16,8 @@ Abre esa dirección en Safari, toca Compartir y luego Añadir a pantalla de inic
 ## Cómo funciona
 
 - Las emisoras vienen de radio-browser.info, un directorio abierto y gratuito. La primera vez descarga todas las emisoras con coordenadas (tarda un poco), las guarda en el teléfono y se actualiza sola cada 10 días o desde Ajustes.
-- Gira el globo: el punto que queda dentro del círculo central se selecciona y su lista aparece abajo. También puedes tocar un punto.
+- Gira el globo con un dedo: el punto que queda dentro del círculo central se selecciona y su lista aparece abajo. También puedes tocar un punto.
+- Pellizca para acercar o alejar: el zoom sigue a los dedos, así que lo que tienes debajo se queda ahí. Doble toque sobre un punto lo centra y acerca.
 - Favoritas, recientes, filtros y la última emisora se guardan solo en el dispositivo. Desde Ajustes puedes exportar e importar las favoritas.
 - Las emisoras que solo emiten por HTTP (sin cifrar) no se pueden reproducir dentro de una página HTTPS. Onda prueba primero la versión HTTPS; si no existe, ofrece abrir el enlace directo en Safari.
 

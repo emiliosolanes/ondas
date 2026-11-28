@@ -26,7 +26,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--sky);color:var(--ink);font-family:var(--text);-webkit-font-smoothing:antialiased}
-body{-webkit-user-select:none;user-select:none}
+body{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:8px}
 svg{display:block}
@@ -52,14 +52,14 @@ svg{display:block}
 .rd-meta{grid-column:1;margin-top:6px;font-size:15px;color:var(--mute)}
 .rd-time{grid-column:2;grid-row:1;justify-self:end;align-self:start;font-family:var(--display);font-weight:600;font-size:26px;font-variant-numeric:tabular-nums;line-height:1.2}
 .rd-off{grid-column:2;grid-row:2;justify-self:end;margin-top:6px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
-#tools{margin:12px 16px 0;pointer-events:auto;display:flex;align-items:center;gap:10px;transition:opacity .25s}
+#tools{margin:12px 16px 0;pointer-events:none;display:flex;align-items:center;gap:10px;transition:opacity .25s}
 #top.hide #tools{pointer-events:none}
-#filterPill{display:none;align-items:center;gap:6px;height:34px;padding:0 6px 0 14px;border-radius:17px;background:rgba(76,9,16,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:14px;color:var(--amber);max-width:70%}
+#filterPill{pointer-events:auto;display:none;align-items:center;gap:6px;height:34px;padding:0 6px 0 14px;border-radius:17px;background:rgba(76,9,16,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:14px;color:var(--amber);max-width:70%}
 #filterPill.on{display:flex}
 #filterPill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #filterPill .x{width:26px;height:26px;display:grid;place-items:center;color:var(--mute)}
 #filterPill .x .ic{width:16px;height:16px}
-#locateBtn{margin-left:auto;width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:rgba(76,9,16,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#locateBtn{pointer-events:auto;margin-left:auto;width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:rgba(76,9,16,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #locateBtn .ic{width:20px;height:20px}
 #status{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--tabs-h) + var(--player-h) + var(--peek) + 4px);padding:6px 12px;border-radius:14px;background:rgba(58,6,12,.85);font-size:13px;color:var(--mute);white-space:nowrap;display:none}
 #status.on{display:block}
@@ -399,6 +399,7 @@ globe.renderer().setPixelRatio(Math.min(2, devicePixelRatio || 1));
 const controls = globe.controls();
 controls.enableDamping = true; controls.dampingFactor = 0.12;
 controls.maxDistance = 560;
+controls.enableZoom = false; // zoom is handled below: pinch follows the fingers 1:1
 
 const PR = Math.min(2, devicePixelRatio || 1);
 const dotMat = new THREE.ShaderMaterial({
@@ -496,17 +497,69 @@ function flyTo(p, alt) {
   globe.pointOfView({lat: p.lat, lng: p.lng, altitude: alt ?? Math.min(cur.altitude, 1.5)}, reduceMotion ? 0 : 900);
   selectPlace(p, false);
 }
-// tap on a dot: rotate it under the reticle
-let tap = null;
-wrap.addEventListener('pointerdown', e => { tap = e.isPrimary ? {x: e.clientX, y: e.clientY, t: performance.now()} : null; });
-wrap.addEventListener('pointerup', e => {
-  if (!tap || !e.isPrimary) return; const t = tap; tap = null;
-  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8 || performance.now() - t.t > 400) return;
-  const r = wrap.getBoundingClientRect(), c = globe.toGlobeCoords(e.clientX - r.left, e.clientY - r.top);
-  if (!c) return;
-  const p = nearestPlace(c.lat, c.lng, Math.max(0.2, globe.pointOfView().altitude * 3.4));
-  if (p) flyTo(p);
+/* Zoom: pinch scales the altitude 1:1 and keeps the point under the fingers in place.
+   Double tap zooms in on the selected place. Mouse wheel does the same on a computer. */
+const MIN_ALT = 0.04, MAX_ALT = 4.4;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const RAD = Math.PI / 180, wrap180 = x => ((x + 540) % 360) - 180;
+const vec = (la, lo) => [Math.cos(la * RAD) * Math.cos(lo * RAD), Math.cos(la * RAD) * Math.sin(lo * RAD), Math.sin(la * RAD)];
+function dest(la, lo, brg, d) { // point at angular distance d (rad) from (la, lo) along bearing brg (rad)
+  const a = la * RAD, b = Math.asin(Math.sin(a) * Math.cos(d) + Math.cos(a) * Math.sin(d) * Math.cos(brg));
+  return [b / RAD, lo + Math.atan2(Math.sin(brg) * Math.sin(d) * Math.cos(a), Math.cos(d) - Math.sin(a) * Math.sin(b)) / RAD];
+}
+function slerp(p, q, t) { // along the great circle from p towards q; t = 1 lands on q
+  const A = vec(p[0], p[1]), B = vec(q[0], q[1]), w = Math.acos(clamp(A[0] * B[0] + A[1] * B[1] + A[2] * B[2], -1, 1));
+  if (w < 1e-9) return q;
+  const ka = Math.sin((1 - t) * w) / Math.sin(w), kb = Math.sin(t * w) / Math.sin(w), v = A.map((x, i) => ka * x + kb * B[i]);
+  return [Math.asin(clamp(v[2], -1, 1)) / RAD, Math.atan2(v[1], v[0]) / RAD];
+}
+function zoomBy(f, sx, sy) {
+  wake();
+  const pov = globe.pointOfView(), alt = clamp(pov.altitude * f, MIN_ALT, MAX_ALT);
+  if (Math.abs(alt / pov.altitude - 1) < 1e-4) return;
+  let lat = pov.lat, lng = pov.lng;
+  if (sx != null) { // keep the spot under the fingers where it is (camera geometry, north up)
+    const r = wrap.getBoundingClientRect(), dx = sx - (r.left + r.width / 2), dy = sy - (r.top + r.height / 2);
+    const th = Math.atan(Math.hypot(dx, dy) * Math.tan(globe.camera().fov * RAD / 2) / (r.height / 2));
+    const s0 = (1 + pov.altitude) * Math.sin(th), s1 = (1 + alt) * Math.sin(th);
+    if (th > 1e-4 && s0 < 1 && s1 < 1) {
+      const p0 = Math.asin(s0) - th, p1 = Math.asin(s1) - th;
+      [lat, lng] = slerp(dest(pov.lat, pov.lng, Math.atan2(dx, -dy), p0), [pov.lat, pov.lng], p1 / p0);
+    }
+  }
+  globe.pointOfView({lat: clamp(lat, -85, 85), lng: wrap180(lng), altitude: alt}, 0);
+}
+const touches = new Map(); let pinch = null, tap = null, lastTap = null;
+function pinchGeom() { const [a, b] = [...touches.values()]; return {d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}; }
+wrap.addEventListener('pointerdown', e => { // capture phase: runs before the orbit controls see the touch
+  touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (touches.size >= 2) controls.enableRotate = false; // two fingers zoom only, no spin
+  if (touches.size === 2) { pinch = pinchGeom(); tap = null; lastTap = null; }
+  else if (touches.size === 1) tap = {x: e.clientX, y: e.clientY, t: performance.now()};
+  else tap = null;
+}, {capture: true});
+wrap.addEventListener('pointermove', e => {
+  const t = touches.get(e.pointerId); if (!t) return; t.x = e.clientX; t.y = e.clientY;
+  if (pinch && touches.size === 2) { const g = pinchGeom(); if (g.d > 12 && pinch.d > 12) zoomBy(pinch.d / g.d, g.x, g.y); pinch = g; }
 });
+function endTouch(e) { touches.delete(e.pointerId); if (touches.size < 2) { pinch = null; controls.enableRotate = true; } }
+['pointercancel', 'pointerup'].forEach(ev => window.addEventListener(ev, endTouch, {capture: true}));
+wrap.addEventListener('pointerup', e => {
+  if (!tap) return; const t = tap; tap = null;
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8 || performance.now() - t.t > 400) return;
+  const x = e.clientX, y = e.clientY, now = performance.now();
+  const placeAt = (m) => { const r = wrap.getBoundingClientRect(), c = globe.toGlobeCoords(x - r.left, y - r.top); return c ? nearestPlace(c.lat, c.lng, Math.max(0.2, globe.pointOfView().altitude * m)) : null; };
+  if (lastTap && now - lastTap.t < 330 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) { // double tap: centre and zoom in
+    clearTimeout(lastTap.timer); lastTap = null;
+    const p = placeAt(3.4) || S.place, alt = clamp(globe.pointOfView().altitude * 0.4, MIN_ALT, MAX_ALT);
+    if (p) flyTo(p, alt); else zoomBy(0.4, x, y);
+    return;
+  }
+  lastTap = {t: now, x, y, timer: setTimeout(() => { lastTap = null; const p = placeAt(3.4); if (p) flyTo(p); }, 300)};
+});
+wrap.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0016), e.clientX, e.clientY); }, {passive: false});
+// keep Safari from zooming the whole page instead of the globe
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive: false}));
 new ResizeObserver(() => { wake(); globe.width(wrap.clientWidth).height(wrap.clientHeight); }).observe(wrap);
 
 $('#locateBtn').onclick = () => {
