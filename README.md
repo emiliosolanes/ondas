@@ -27,3 +27,7 @@ Abre esa dirección en Safari, toca Compartir y luego Añadir a pantalla de inic
 - `img/earth.jpg`: textura del globo, generada a partir de Natural Earth.
 - `data/cities.json`: 7.281 ciudades con zona horaria, para agrupar emisoras y mostrar la hora local.
 - `sw.js` y `manifest.webmanifest`: lo necesario para instalarla y abrirla sin conexión.
+
+## Licencia
+
+El código de Onda se publica con licencia MIT (ver `LICENSE`): cualquiera puede usarlo, copiarlo y modificarlo siempre que conserve el aviso de copyright. Las librerías y datos de terceros que incluye mantienen sus propias licencias, recogidas en `THIRD_PARTY_NOTICES.md`.
